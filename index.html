@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>กระปุกออมสิน - บันทึกการออมเพื่อซื้อของ</title>
+    <!-- นำเข้า Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- นำเข้าฟอนต์แบบไม่มีหัว (Kanit & Noto Sans Thai) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- นำเข้า Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Kanit', 'sans-serif'],
+                    },
+                    colors: {
+                        piggy: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            200: '#bae6fd',
+                            300: '#7dd3fc',
+                            400: '#38bdf8',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Kanit', sans-serif;
+            background-color: #f0f9ff;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* ซ่อน Scrollbar แต่ยังเลื่อนได้ */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* แอนิเมชันนุ่มนวล */
+        .fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .safe-bottom {
+            padding-bottom: env(safe-area-inset-bottom, 16px);
+        }
+    </style>
+</head>
+<body class="bg-sky-50 text-slate-700 min-h-screen flex justify-center">
+
+    <!-- Container หลักจำลองหน้าจอมือถือ -->
+    <div class="w-full max-w-md bg-sky-50 min-h-screen flex flex-col relative shadow-2xl shadow-sky-200/50 pb-24">
+        
+        <!-- Header ด้านบน -->
+        <header class="bg-gradient-to-br from-sky-400 to-sky-500 text-white px-5 pt-6 pb-8 rounded-b-[2rem] shadow-lg shadow-sky-200/80 relative overflow-hidden">
+            <!-- วงกลมตกแต่ง -->
+            <div class="absolute -top-6 -right-6 w-28 h-28 bg-white/15 rounded-full blur-sm"></div>
+            <div class="absolute bottom-2 -left-4 w-16 h-16 bg-white/10 rounded-full"></div>
+
+            <div class="flex items-center justify-between relative z-10">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 bg-white/25 backdrop-blur-sm rounded-2xl flex items-center justify-center shadow-inner">
+                        <i data-lucide="piggy-bank" class="w-6 h-6 text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-semibold leading-tight">กระปุกออมสิน</h1>
+                        <p class="text-sky-100 text-xs font-light flex items-center gap-1" id="syncStatusText">
+                            <span class="w-2 h-2 rounded-full bg-amber-300 inline-block"></span>
+                            โหมดจำลองในเครื่อง
+                        </p>
+                    </div>
+                </div>
+                <button onclick="refreshData()" id="refreshBtn" class="w-9 h-9 bg-white/20 hover:bg-white/30 active:scale-95 transition rounded-xl flex items-center justify-center" title="รีเฟรชข้อมูล">
+                    <i data-lucide="refresh-cw" class="w-4 h-4 text-white"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- พื้นที่แสดงเนื้อหาตามแต่ละแท็บ -->
+        <main class="flex-1 px-4 -mt-5 relative z-20 space-y-4">
+
+            <!-- ================= TAB 1: หน้าหลัก (HOME) ================= -->
+            <section id="tab-home" class="tab-content space-y-4 fade-in">
+                <!-- การ์ดสรุปยอดเงินออมรวม -->
+                <div class="bg-white rounded-3xl p-5 shadow-md shadow-sky-100 border border-sky-100">
+                    <div class="flex justify-between items-start mb-1">
+                        <span class="text-sm text-slate-400 font-light">ยอดเงินออมทั้งหมด</span>
+                        <span class="text-xs font-medium bg-sky-100 text-sky-600 px-2.5 py-1 rounded-full" id="totalPercentBadge">0%</span>
+                    </div>
+                    <div class="flex items-baseline gap-1.5 mb-3">
+                        <span class="text-3xl font-bold text-sky-600" id="totalSavedDisplay">฿0</span>
+                        <span class="text-sm text-slate-400">/ <span id="totalTargetDisplay">฿0</span></span>
+                    </div>
+                    <!-- หลอด Progress รวม -->
+                    <div class="w-full h-3.5 bg-sky-100 rounded-full overflow-hidden mb-3">
+                        <div id="totalProgressBar" class="h-full bg-gradient-to-r from-sky-300 to-sky-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                    <div class="flex justify-between text-xs text-slate-500 pt-1 border-t border-sky-50">
+                        <span class="flex items-center gap-1"><i data-lucide="target" class="w-3.5 h-3.5 text-sky-400"></i> <span id="goalsCountDisplay">0 เป้าหมาย</span></span>
+                        <span id="remainingTotalDisplay">เหลืออีก ฿0</span>
+                    </div>
+                </div>
+
+                <!-- หัวข้อรายการเป้าหมาย -->
+                <div class="flex items-center justify-between pt-1 px-1">
+                    <h2 class="text-base font-semibold text-slate-700">เป้าหมายการออมของคุณ</h2>
+                    <button onclick="openGoalModal()" class="text-xs font-medium text-sky-500 hover:text-sky-600 flex items-center gap-1 bg-sky-100/80 px-3 py-1.5 rounded-full active:scale-95 transition">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> เพิ่มเป้าหมาย
+                    </button>
+                </div>
+
+                <!-- รายการการ์ดเป้าหมาย -->
+                <div id="goalsListContainer" class="space-y-3">
+                    <!-- จะถูกสร้างด้วย JavaScript -->
+                </div>
+            </section>
+
+            <!-- ================= TAB 2: ประวัติการออม (HISTORY) ================= -->
+            <section id="tab-history" class="tab-content hidden space-y-4 fade-in">
+                <div class="bg-white rounded-3xl p-5 shadow-md shadow-sky-100 border border-sky-100">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-base font-semibold text-slate-700 flex items-center gap-2">
+                            <i data-lucide="history" class="w-5 h-5 text-sky-400"></i> ประวัติการหยอดกระปุก
+                        </h2>
+                        <span class="text-xs text-slate-400" id="historyCount">0 รายการ</span>
+                    </div>
+                    <div id="historyListContainer" class="space-y-2.5 max-h-[60vh] overflow-y-auto no-scrollbar">
+                        <!-- จะถูกสร้างด้วย JavaScript -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= TAB 3: ตั้งค่า (SETTINGS) ================= -->
+            <section id="tab-settings" class="tab-content hidden space-y-4 fade-in">
+                <div class="bg-white rounded-3xl p-5 shadow-md shadow-sky-100 border border-sky-100 space-y-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 bg-sky-100 rounded-2xl flex items-center justify-center text-sky-500">
+                            <i data-lucide="sheet" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-base font-semibold text-slate-700">เชื่อมต่อ Google Sheet</h2>
+                            <p class="text-xs text-slate-400">วาง Web App URL จาก Google Apps Script</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="text-xs font-medium text-slate-600 block">Apps Script Web App URL</label>
+                        <input type="url" id="scriptUrlInput" placeholder="https://script.google.com/macros/s/..." 
+                            class="w-full px-3.5 py-2.5 rounded-2xl border border-sky-200 bg-sky-50/50 text-sm focus:outline-none focus:ring-2 focus:ring-sky-300 focus:bg-white transition">
+                    </div>
+
+                    <div class="flex gap-2">
+                        <button onclick="saveScriptUrl()" class="flex-1 bg-sky-500 hover:bg-sky-600 text-white font-medium py-2.5 rounded-2xl text-sm shadow-md shadow-sky-200 active:scale-95 transition">
+                            บันทึกและเชื่อมต่อ
+                        </button>
+                        <button onclick="disconnectSheet()" class="px-4 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium py-2.5 rounded-2xl text-sm active:scale-95 transition">
+                            ล้างค่า
+                        </button>
+                    </div>
+                </div>
+
+                <!-- การ์ดคำแนะนำสั้นๆ -->
+                <div class="bg-sky-100/70 rounded-3xl p-4 border border-sky-200/60 text-xs text-sky-800 space-y-2 leading-relaxed">
+                    <p class="font-semibold flex items-center gap-1.5 text-sm">
+                        <i data-lucide="info" class="w-4 h-4"></i> สถานะการทำงาน
+                    </p>
+                    <p>• หากยังไม่ได้ใส่ URL ระบบจะทำงานแบบ <b>โหมดจำลองในเครื่อง</b> (บันทึกใน LocalStorage) เพื่อให้คุณทดลองใช้งานได้ทันที</p>
+                    <p>• เมื่อใส่ URL แล้ว ข้อมูลเป้าหมายและประวัติการหยอดกระปุกทั้งหมดจะซิงค์กับ Google Sheet อัตโนมัติ</p>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- แถบนำทางด้านล่าง (Bottom Navigation Bar) -->
+        <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white/95 backdrop-blur-md border-t border-sky-100 px-6 py-2.5 safe-bottom z-40 rounded-t-3xl shadow-[0_-4px_20px_rgba(14,165,233,0.08)]">
+            <div class="flex items-center justify-between relative">
+                <!-- ปุ่มหน้าหลัก -->
+                <button onclick="switchTab('home')" id="nav-home" class="nav-btn flex flex-col items-center gap-1 text-sky-500 transition w-16">
+                    <i data-lucide="home" class="w-5 h-5"></i>
+                    <span class="text-[11px] font-medium">หน้าหลัก</span>
+                </button>
+
+                <!-- ปุ่มประวัติ -->
+                <button onclick="switchTab('history')" id="nav-history" class="nav-btn flex flex-col items-center gap-1 text-slate-400 transition w-16">
+                    <i data-lucide="history" class="w-5 h-5"></i>
+                    <span class="text-[11px] font-medium">ประวัติ</span>
+                </button>
+
+                <!-- ปุ่มลอยตรงกลาง: หยอดกระปุก -->
+                <button onclick="openDepositModal()" class="-mt-8 w-14 h-14 bg-gradient-to-br from-sky-400 to-sky-500 hover:from-sky-500 hover:to-sky-600 text-white rounded-full shadow-lg shadow-sky-300/80 flex items-center justify-center border-4 border-sky-50 active:scale-90 transition">
+                    <i data-lucide="plus" class="w-7 h-7"></i>
+                </button>
+
+                <!-- ปุ่มเพิ่มเป้าหมาย -->
+                <button onclick="openGoalModal()" class="flex flex-col items-center gap-1 text-slate-400 hover:text-sky-500 transition w-16">
+                    <i data-lucide="target" class="w-5 h-5"></i>
+                    <span class="text-[11px] font-medium">เพิ่มเป้า</span>
+                </button>
+
+                <!-- ปุ่มตั้งค่า -->
+                <button onclick="switchTab('settings')" id="nav-settings" class="nav-btn flex flex-col items-center gap-1 text-slate-400 transition w-16">
+                    <i data-lucide="settings" class="w-5 h-5"></i>
+                    <span class="text-[11px] font-medium">ตั้งค่า</span>
+                </button>
+            </div>
+        </nav>
+
+    </div>
+
+    <!-- ================= MODAL: หยอดกระปุก (Deposit) ================= -->
+    <div id="depositModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-[2rem] sm:rounded-[2rem] p-6 space-y-4 shadow-2xl fade-in">
+            <div class="flex justify-between items-center">
+                <h3 class="text-lg font-semibold text-slate-700 flex items-center gap-2">
+                    <span class="w-8 h-8 bg-sky-100 text-sky-500 rounded-xl flex items-center justify-center">
+                        <i data-lucide="coins" class="w-4 h-4"></i>
+                    </span>
+                    หยอดกระปุกออมเงิน
+                </h3>
+                <button onclick="closeModal('depositModal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form id="depositForm" onsubmit="handleDepositSubmit(event)" class="space-y-4">
+                <div>
+                    <label class="text-xs font-medium text-slate-600 block mb-1">เลือกเป้าหมายที่ต้องการออม</label>
+                    <select id="depositGoalSelect" required class="w-full px-3.5 py-2.5 rounded-2xl border border-sky-200 bg-sky-50/50 text-sm focus:outline-none focus:ring-2 focus:ring-sky-300">
+                        <!-- เติมตัวเลือกด้วย JS -->
+                    </select>
+                </div>
+
+                <div>
+                    <label class="text-xs font-medium text-slate-600 block mb-1">จำนวนเงิน (บาท)</label>
+                    <input type="number" id="depositAmount" min="1" step="any" required placeholder="0" 
+                        class="w-full px-4 py-3 rounded-2xl border border-sky-200 bg-sky-50/50 text-xl font-semibold text-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-300">
+                    <!-- ปุ่มลัดจำนวนเงิน -->
+                    <div class="grid grid-cols-4 gap-2 mt-2">
+                        <button type="button" onclick="setQuickAmount(20)" class="py-1.5 rounded-xl bg-sky-100/70 hover:bg-sky-200 text-sky-600 text-xs font-medium transition">+20</button>
+                        <button type="button" onclick="setQuickAmount(50)" class="py-1.5 rounded-xl bg-sky-100/70 hover:bg-sky-200 text-sky-600 text-xs font-medium transition">+50</button>
+                        <button type="button" onclick="setQuickAmount(100)" class="py-1.5 rounded-xl bg-sky-100/70 hover:bg-sky-200 text-sky-600 text-xs font-medium transition">+100</button>
+                        <button type="button" onclick="setQuickAmount(500)" class="py-1.5 rounded-xl bg-sky-100/70 hover:bg-sky-200 text-sky-600 text-xs font-medium transition">+500</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="text-xs font-medium text-slate-600 block mb-1">บันทึกเพิ่มเติม (ไม่บังคับ)</label>
+                    <input type="text" id="depositNote" placeholder="เช่น เงินทอนค่าข้าว, ออมประจำวัน" 
+                        class="w-full px-3.5 py-2.5 rounded-2xl border border-sky-200 bg-sky-50/50 text-sm focus:outline-none focus:ring-2 focus:ring-sky-300">
+                </div>
+
+                <button type="submit" id="depositSubmitBtn" class="w-full bg-gradient-to-r from-sky-400 to-sky-500 hover:from-sky-500 hover:to-sky-600 text-white font-medium py-3 rounded-2xl shadow-lg shadow-sky-200 active:scale-95 transition">
+                    บันทึกการออม
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: เพิ่มเป้าหมายใหม่ (Add Goal) ================= -->
+    <div id="goalModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-[2rem] sm:rounded-[2rem] p-6 space-y-4 shadow-2xl fade-in">
+            <div class="flex justify-between items-center">
+                <h3 class="text-lg font-semibold text-slate-700 flex items-center gap-2">
+                    <span class="w-8 h-8 bg-sky-100 text-sky-500 rounded-xl flex items-center justify-center">
+                        <i data-lucide="target" class="w-4 h-4"></i>
+                    </span>
+                    เพิ่มเป้าหมายการซื้อสินค้า
+                </h3>
+                <button onclick="closeModal('goalModal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form id="goalForm" onsubmit="handleGoalSubmit(event)" class="space-y-4">
+                <div>
+                    <label class="text-xs font-medium text-slate-600 block mb-1">ชื่อสินค้า / เป้าหมาย</label>
+                    <input type="text" id="goalName" required placeholder="เช่น iPhone 16, หูฟังใหม่, ทริปเที่ยว" 
+                        class="w-full px-3.5 py-2.5 rounded-2xl border border-sky-200 bg-sky-50/50 text-sm focus:outline-none focus:ring-2 focus:ring-sky-300">
+                </div>
+
+                <div>
+                    <label class="text-xs font-medium text-slate-600 block mb-1">ราคาเป้าหมาย (บาท)</label>
+                    <input type="number" id="goalTarget" min="1" step="any" required placeholder="เช่น 25000" 
+                        class="w-full px-3.5 py-2.5 rounded-2xl border border-sky-200 bg-sky-50/50 text-sm focus:outline-none focus:ring-2 focus:ring-sky-300">
+                </div>
+
+                <div>
+                    <label class="text-xs font-medium text-slate-600 block mb-1.5">เลือกไอคอน</label>
+                    <div class="flex gap-2 overflow-x-auto pb-1 no-scrollbar" id="emojiPicker">
+                        <!-- เติม Emoji ด้วย JS -->
+                    </div>
+                    <input type="hidden" id="goalIcon" value="🎁">
+                </div>
+
+                <button type="submit" id="goalSubmitBtn" class="w-full bg-gradient-to-r from-sky-400 to-sky-500 hover:from-sky-500 hover:to-sky-600 text-white font-medium py-3 rounded-2xl shadow-lg shadow-sky-200 active:scale-95 transition">
+                    สร้างเป้าหมาย
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= TOAST NOTIFICATION ================= -->
+    <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-[60] bg-slate-800 text-white px-5 py-2.5 rounded-full text-xs font-medium shadow-xl opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-2">
+        <span id="toastMsg">บันทึกสำเร็จ</span>
+    </div>
+
+    <!-- ================= JAVASCRIPT ================= -->
+    <script>
+        // ค่าเริ่มต้นสำหรับโหมดจำลอง (LocalStorage)
+        const DEFAULT_GOALS = [
+            { id: 'g1', name: 'หูฟังไร้สายใหม่', target: 4500, saved: 1850, icon: '🎧' },
+            { id: 'g2', name: 'รองเท้าวิ่งคู่โปรด', target: 3200, saved: 3200, icon: '👟' }
+        ];
+        const DEFAULT_TRANSACTIONS = [
+            { id: 't1', goalId: 'g1', goalName: 'หูฟังไร้สายใหม่', amount: 500, note: 'ออมประจำสัปดาห์', date: new Date().toISOString() },
+            { id: 't2', goalId: 'g2', goalName: 'รองเท้าวิ่งคู่โปรด', amount: 1200, note: 'ปิดยอดซื้อเลย!', date: new Date(Date.now() - 86400000).toISOString() }
+        ];
+
+        const EMOJI_LIST = ['🎁', '📱', '💻', '🎧', '👟', '👜', '✈️', '📷', '🎮', '⌚', '🏠', '🚗'];
+
+        let state = {
+            goals: [],
+            transactions: [],
+            scriptUrl: localStorage.getItem('piggy_script_url') || ''
+        };
+
+        // เริ่มต้นทำงานเมื่อโหลดหน้าเว็บ
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            initEmojiPicker();
+            document.getElementById('scriptUrlInput').value = state.scriptUrl;
+            updateSyncBadge();
+            loadData();
+        });
+
+        // แสดง Toast แจ้งเตือนแทน alert()
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMsg');
+            toastMsg.textContent = msg;
+            toast.className = `fixed top-5 left-1/2 -translate-x-1/2 z-[60] px-5 py-2.5 rounded-full text-xs font-medium shadow-xl transition-all duration-300 flex items-center gap-2 ${
+                isError ? 'bg-rose-500 text-white' : 'bg-sky-600 text-white'
+            }`;
+            toast.style.opacity = '1';
+            toast.style.transform = 'translate(-50%, 0)';
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translate(-50%, -10px)';
+            }, 2600);
+        }
+
+        // สร้างตัวเลือก Emoji
+        function initEmojiPicker() {
+            const container = document.getElementById('emojiPicker');
+            container.innerHTML = EMOJI_LIST.map((emoji, idx) => `
+                <button type="button" onclick="selectEmoji('${emoji}', this)" 
+                    class="emoji-btn w-10 h-10 shrink-0 rounded-2xl border-2 text-lg flex items-center justify-center transition ${
+                        idx === 0 ? 'border-sky-400 bg-sky-100' : 'border-transparent bg-slate-100'
+                    }">${emoji}</button>
+            `).join('');
+        }
+
+        function selectEmoji(emoji, el) {
+            document.getElementById('goalIcon').value = emoji;
+            document.querySelectorAll('.emoji-btn').forEach(btn => {
+                btn.classList.remove('border-sky-400', 'bg-sky-100');
+                btn.classList.add('border-transparent', 'bg-slate-100');
+            });
+            el.classList.remove('border-transparent', 'bg-slate-100');
+            el.classList.add('border-sky-400', 'bg-sky-100');
+        }
+
+        // อัปเดตสถานะการเชื่อมต่อบน Header
+        function updateSyncBadge() {
+            const el = document.getElementById('syncStatusText');
+            if (state.scriptUrl) {
+                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-300 inline-block"></span> เชื่อมต่อ Google Sheet แล้ว`;
+            } else {
+                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-300 inline-block"></span> โหมดจำลองในเครื่อง`;
+            }
+        }
+
+        // โหลดข้อมูล (จาก Google Sheet หรือ LocalStorage)
+        async function loadData() {
+            const refreshIcon = document.querySelector('#refreshBtn i');
+            if (refreshIcon) refreshIcon.classList.add('animate-spin');
+
+            if (state.scriptUrl) {
+                try {
+                    const res = await fetch(`${state.scriptUrl}?action=getData`);
+                    const data = await res.json();
+                    if (data.status === 'success') {
+                        state.goals = data.goals || [];
+                        state.transactions = data.transactions || [];
+                    } else {
+                        showToast('ไม่สามารถดึงข้อมูลจาก Sheet ได้', true);
+                    }
+                } catch (err) {
+                    console.error(err);
+                    showToast('การเชื่อมต่อ Google Sheet ขัดข้อง', true);
+                    loadLocalData();
+                }
+            } else {
+                loadLocalData();
+            }
+
+            renderAll();
+            if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+        }
+
+        function loadLocalData() {
+            const savedGoals = localStorage.getItem('piggy_goals');
+            const savedTx = localStorage.getItem('piggy_transactions');
+            state.goals = savedGoals ? JSON.parse(savedGoals) : DEFAULT_GOALS;
+            state.transactions = savedTx ? JSON.parse(savedTx) : DEFAULT_TRANSACTIONS;
+            saveLocalData();
+        }
+
+        function saveLocalData() {
+            localStorage.setItem('piggy_goals', JSON.stringify(state.goals));
+            localStorage.setItem('piggy_transactions', JSON.stringify(state.transactions));
+        }
+
+        function refreshData() {
+            loadData();
+            showToast('อัปเดตข้อมูลล่าสุดแล้ว');
+        }
+
+        // ส่งข้อมูลไปยัง Google Apps Script
+        async function sendToSheet(payload) {
+            if (!state.scriptUrl) return true;
+            try {
+                // ใช้ text/plain เพื่อหลีกเลี่ยง CORS Preflight ใน Apps Script
+                await fetch(state.scriptUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+                return true;
+            } catch (err) {
+                console.error(err);
+                showToast('เกิดข้อผิดพลาดในการส่งข้อมูลไป Sheet', true);
+                return false;
+            }
+        }
+
+        // ฟอร์แมตตัวเลขเป็นเงินบาท
+        function formatMoney(num) {
+            return '฿' + Number(num || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+        }
+
+        // เรนเดอร์ UI ทั้งหมด
+        function renderAll() {
+            renderSummary();
+            renderGoals();
+            renderHistory();
+            lucide.createIcons();
+        }
+
+        function renderSummary() {
+            const totalTarget = state.goals.reduce((sum, g) => sum + Number(g.target), 0);
+            const totalSaved = state.goals.reduce((sum, g) => sum + Number(g.saved), 0);
+            const percent = totalTarget > 0 ? Math.min(100, Math.round((totalSaved / totalTarget) * 100)) : 0;
+            const remaining = Math.max(0, totalTarget - totalSaved);
+
+            document.getElementById('totalSavedDisplay').textContent = formatMoney(totalSaved);
+            document.getElementById('totalTargetDisplay').textContent = formatMoney(totalTarget);
+            document.getElementById('totalPercentBadge').textContent = `${percent}%`;
+            document.getElementById('totalProgressBar').style.width = `${percent}%`;
+            document.getElementById('goalsCountDisplay').textContent = `${state.goals.length} เป้าหมาย`;
+            document.getElementById('remainingTotalDisplay').textContent = remaining > 0 ? `เหลืออีก ${formatMoney(remaining)}` : 'ครบทุกเป้าหมายแล้ว 🎉';
+        }
+
+        function renderGoals() {
+            const container = document.getElementById('goalsListContainer');
+            if (state.goals.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-3xl p-8 text-center border border-dashed border-sky-200">
+                        <div class="text-4xl mb-2">🐷</div>
+                        <p class="text-sm font-medium text-slate-600">ยังไม่มีเป้าหมายการออม</p>
+                        <p class="text-xs text-slate-400 mt-1">กดปุ่ม "เพิ่มเป้าหมาย" เพื่อเริ่มหยอดกระปุกกันเลย</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = state.goals.map(goal => {
+                const percent = goal.target > 0 ? Math.min(100, Math.round((goal.saved / goal.target) * 100)) : 0;
+                const isDone = goal.saved >= goal.target;
+                return `
+                    <div class="bg-white rounded-3xl p-4 shadow-sm shadow-sky-100 border border-sky-100 transition hover:shadow-md">
+                        <div class="flex items-center justify-between mb-2.5">
+                            <div class="flex items-center gap-3">
+                                <div class="w-11 h-11 rounded-2xl bg-sky-50 flex items-center justify-center text-2xl shadow-inner">
+                                    ${goal.icon || '🎁'}
+                                </div>
+                                <div>
+                                    <h3 class="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                                        ${goal.name}
+                                        ${isDone ? '<span class="text-[10px] bg-emerald-100 text-emerald-600 px-2 py-0.5 rounded-full">สำเร็จ!</span>' : ''}
+                                    </h3>
+                                    <p class="text-xs text-slate-400">${formatMoney(goal.saved)} / ${formatMoney(goal.target)}</p>
+                                </div>
+                            </div>
+                            <button onclick="openDepositModal('${goal.id}')" class="px-3 py-1.5 bg-sky-500 hover:bg-sky-600 text-white text-xs font-medium rounded-xl shadow-sm active:scale-95 transition flex items-center gap-1">
+                                <i data-lucide="plus" class="w-3.5 h-3.5"></i> ออม
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <div class="flex-1 h-2.5 bg-sky-100 rounded-full overflow-hidden">
+                                <div class="h-full rounded-full transition-all duration-500 ${isDone ? 'bg-emerald-400' : 'bg-gradient-to-r from-sky-300 to-sky-500'}" style="width: ${percent}%"></div>
+                            </div>
+                            <span class="text-[11px] font-semibold ${isDone ? 'text-emerald-500' : 'text-sky-500'} w-8 text-right">${percent}%</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderHistory() {
+            const container = document.getElementById('historyListContainer');
+            document.getElementById('historyCount').textContent = `${state.transactions.length} รายการ`;
+
+            if (state.transactions.length === 0) {
+                container.innerHTML = `<p class="text-center text-xs text-slate-400 py-8">ยังไม่มีประวัติการหยอดกระปุก</p>`;
+                return;
+            }
+
+            // เรียงจากใหม่ไปเก่า
+            const sorted = [...state.transactions].sort((a, b) => new Date(b.date) - new Date(a.date));
+            container.innerHTML = sorted.map(tx => {
+                const dateObj = new Date(tx.date);
+                const dateStr = dateObj.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
+                const timeStr = dateObj.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+                return `
+                    <div class="flex items-center justify-between p-3 rounded-2xl bg-sky-50/70 border border-sky-100/80">
+                        <div class="flex items-center gap-3">
+                            <div class="w-9 h-9 rounded-xl bg-white text-sky-500 flex items-center justify-center shadow-sm">
+                                <i data-lucide="arrow-down-left" class="w-4 h-4"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm font-medium text-slate-700 leading-tight">${tx.goalName}</p>
+                                <p class="text-[11px] text-slate-400">${tx.note || 'หยอดกระปุก'} • ${dateStr} ${timeStr}</p>
+                            </div>
+                        </div>
+                        <span class="text-sm font-semibold text-emerald-500">+${formatMoney(tx.amount)}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // สลับแท็บเมนูด้านล่าง
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('text-sky-500');
+                btn.classList.add('text-slate-400');
+            });
+            const activeBtn = document.getElementById(`nav-${tabName}`);
+            if (activeBtn) {
+                activeBtn.classList.remove('text-slate-400');
+                activeBtn.classList.add('text-sky-500');
+            }
+        }
+
+        // จัดการ Modal
+        function openDepositModal(preselectGoalId = '') {
+            if (state.goals.length === 0) {
+                showToast('กรุณาเพิ่มเป้าหมายการออมก่อนนะครับ', true);
+                openGoalModal();
+                return;
+            }
+            const select = document.getElementById('depositGoalSelect');
+            select.innerHTML = state.goals.map(g => 
+                `<option value="${g.id}" ${g.id === preselectGoalId ? 'selected' : ''}>${g.icon} ${g.name}</option>`
+            ).join('');
+            document.getElementById('depositAmount').value = '';
+            document.getElementById('depositNote').value = '';
+            
+            const modal = document.getElementById('depositModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function openGoalModal() {
+            document.getElementById('goalName').value = '';
+            document.getElementById('goalTarget').value = '';
+            const modal = document.getElementById('goalModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeModal(id) {
+            const modal = document.getElementById(id);
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function setQuickAmount(amount) {
+            const input = document.getElementById('depositAmount');
+            input.value = (Number(input.value) || 0) + amount;
+        }
+
+        // บันทึกการเพิ่มเป้าหมายใหม่
+        async function handleGoalSubmit(e) {
+            e.preventDefault();
+            const btn = document.getElementById('goalSubmitBtn');
+            btn.disabled = true;
+            btn.textContent = 'กำลังบันทึก...';
+
+            const newGoal = {
+                id: 'g_' + Date.now(),
+                name: document.getElementById('goalName').value.trim(),
+                target: Number(document.getElementById('goalTarget').value),
+                saved: 0,
+                icon: document.getElementById('goalIcon').value
+            };
+
+            state.goals.push(newGoal);
+            saveLocalData();
+            await sendToSheet({ action: 'addGoal', data: newGoal });
+
+            renderAll();
+            closeModal('goalModal');
+            showToast('เพิ่มเป้าหมายใหม่สำเร็จแล้ว!');
+            btn.disabled = false;
+            btn.textContent = 'สร้างเป้าหมาย';
+        }
+
+        // บันทึกการหยอดกระปุก
+        async function handleDepositSubmit(e) {
+            e.preventDefault();
+            const btn = document.getElementById('depositSubmitBtn');
+            btn.disabled = true;
+            btn.textContent = 'กำลังบันทึก...';
+
+            const goalId = document.getElementById('depositGoalSelect').value;
+            const amount = Number(document.getElementById('depositAmount').value);
+            const note = document.getElementById('depositNote').value.trim();
+
+            const goal = state.goals.find(g => g.id === goalId);
+            if (goal) {
+                goal.saved = Number(goal.saved) + amount;
+                const newTx = {
+                    id: 't_' + Date.now(),
+                    goalId: goal.id,
+                    goalName: goal.name,
+                    amount: amount,
+                    note: note || 'หยอดกระปุก',
+                    date: new Date().toISOString()
+                };
+                state.transactions.push(newTx);
+                saveLocalData();
+                await sendToSheet({ action: 'addDeposit', data: newTx });
+
+                renderAll();
+                closeModal('depositModal');
+                showToast(`หยอดกระปุก +${formatMoney(amount)} เรียบร้อย!`);
+            }
+
+            btn.disabled = false;
+            btn.textContent = 'บันทึกการออม';
+        }
+
+        // บันทึก URL ของ Google Apps Script
+        function saveScriptUrl() {
+            const url = document.getElementById('scriptUrlInput').value.trim();
+            if (!url) {
+                showToast('กรุณากรอก URL ให้ถูกต้อง', true);
+                return;
+            }
+            state.scriptUrl = url;
+            localStorage.setItem('piggy_script_url', url);
+            updateSyncBadge();
+            showToast('บันทึก URL แล้ว กำลังดึงข้อมูล...');
+            loadData();
+        }
+
+        function disconnectSheet() {
+            state.scriptUrl = '';
+            localStorage.removeItem('piggy_script_url');
+            document.getElementById('scriptUrlInput').value = '';
+            updateSyncBadge();
+            loadLocalData();
+            renderAll();
+            showToast('กลับสู่โหมดจำลองในเครื่องแล้ว');
+        }
+    </script>
+</body>
+</html>
